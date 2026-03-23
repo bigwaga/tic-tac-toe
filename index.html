@@ -1,0 +1,719 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Tic Tac Toe</title>
+<style>
+  *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --bg-primary: #0f0e17;
+    --bg-surface: #1a1932;
+    --bg-surface-hover: #252448;
+    --accent-x: #ff6b6b;
+    --accent-o: #4ecdc4;
+    --accent-draw: #ffe66d;
+    --text-primary: #fffffe;
+    --text-muted: #a7a9be;
+    --radius: 12px;
+    --cell-size: min(22vw, 120px);
+    --board-gap: 6px;
+  }
+
+  body {
+    font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    display: flex; justify-content: center; align-items: center;
+    min-height: 100dvh; background: var(--bg-primary); color: var(--text-primary);
+    flex-direction: column; gap: 20px;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+    overflow: hidden;
+  }
+
+  /* Background glow */
+  body::before {
+    content: '';
+    position: fixed;
+    top: -50%; left: -50%;
+    width: 200%; height: 200%;
+    background: radial-gradient(circle at 50% 50%, rgba(78, 205, 196, 0.03) 0%, transparent 50%),
+                radial-gradient(circle at 80% 20%, rgba(255, 107, 107, 0.04) 0%, transparent 40%);
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  body > * { position: relative; z-index: 1; }
+
+  /* Header */
+  .header {
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  h1 {
+    font-size: clamp(1.5rem, 5vw, 2.2rem);
+    font-weight: 800;
+    letter-spacing: 3px;
+    text-transform: uppercase;
+    background: linear-gradient(135deg, var(--accent-x), var(--accent-o));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* Mode selector */
+  .mode-selector {
+    display: flex;
+    gap: 4px;
+    background: var(--bg-surface);
+    border-radius: 10px;
+    padding: 4px;
+    margin-bottom: 4px;
+  }
+
+  .mode-btn {
+    padding: 8px 18px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.25s ease;
+    letter-spacing: 0.5px;
+  }
+
+  .mode-btn.active {
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  }
+
+  .mode-btn:hover:not(.active) {
+    color: var(--text-primary);
+  }
+
+  /* Difficulty selector */
+  .difficulty-selector {
+    display: flex;
+    gap: 4px;
+    padding: 3px;
+    background: var(--bg-surface);
+    border-radius: 8px;
+    overflow: hidden;
+    max-height: 0;
+    opacity: 0;
+    transition: max-height 0.3s ease, opacity 0.3s ease, margin 0.3s ease;
+    margin: 0;
+  }
+
+  .difficulty-selector.visible {
+    max-height: 50px;
+    opacity: 1;
+    margin-bottom: 2px;
+  }
+
+  .diff-btn {
+    padding: 5px 14px;
+    font-size: 0.72rem;
+    font-weight: 600;
+    border: none;
+    border-radius: 6px;
+    background: transparent;
+    color: var(--text-muted);
+    cursor: pointer;
+    transition: all 0.25s ease;
+  }
+
+  .diff-btn.active {
+    background: var(--bg-surface-hover);
+    color: var(--text-primary);
+  }
+
+  .diff-btn:hover:not(.active) { color: var(--text-primary); }
+
+  /* Scoreboard */
+  .scoreboard {
+    display: flex;
+    gap: 24px;
+    align-items: center;
+  }
+
+  .score-item {
+    text-align: center;
+    min-width: 56px;
+  }
+
+  .score-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    margin-bottom: 2px;
+  }
+
+  .score-label.x-label { color: var(--accent-x); }
+  .score-label.o-label { color: var(--accent-o); }
+  .score-label.draw-label { color: var(--accent-draw); }
+
+  .score-value {
+    font-size: 1.6rem;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    transition: transform 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+
+  .score-value.bump {
+    transform: scale(1.3);
+  }
+
+  .score-divider {
+    width: 1px;
+    height: 36px;
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  /* Status */
+  #status {
+    font-size: 1.1rem;
+    font-weight: 600;
+    min-height: 1.5em;
+    transition: all 0.3s ease;
+    letter-spacing: 0.5px;
+  }
+
+  #status.status-x { color: var(--accent-x); }
+  #status.status-o { color: var(--accent-o); }
+  #status.status-draw { color: var(--accent-draw); }
+
+  /* Board */
+  #board {
+    display: grid;
+    grid-template-columns: repeat(3, var(--cell-size));
+    grid-template-rows: repeat(3, var(--cell-size));
+    gap: var(--board-gap);
+    perspective: 600px;
+  }
+
+  /* Strike-through line */
+  .strike-line {
+    position: absolute;
+    background: var(--accent-x);
+    border-radius: 4px;
+    transform-origin: left center;
+    z-index: 10;
+    pointer-events: none;
+    opacity: 0;
+    box-shadow: 0 0 20px rgba(255, 107, 107, 0.5);
+  }
+
+  .strike-line.animate {
+    opacity: 1;
+    animation: strikeGrow 0.4s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+  }
+
+  @keyframes strikeGrow {
+    from { clip-path: inset(0 100% 0 0); }
+    to   { clip-path: inset(0 0 0 0); }
+  }
+
+  /* Cells */
+  .cell {
+    background: var(--bg-surface);
+    border: 2px solid transparent;
+    border-radius: var(--radius);
+    font-size: clamp(2rem, 8vw, 3.2rem);
+    font-weight: 800;
+    color: var(--text-primary);
+    cursor: pointer;
+    transition: background 0.2s, transform 0.15s, border-color 0.2s, box-shadow 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .cell::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(circle at center, rgba(255,255,255,0.06) 0%, transparent 70%);
+    opacity: 0;
+    transition: opacity 0.2s;
+  }
+
+  .cell:hover:not(.taken)::after { opacity: 1; }
+
+  .cell:hover:not(.taken) {
+    background: var(--bg-surface-hover);
+    transform: scale(1.04);
+    border-color: rgba(255, 255, 255, 0.06);
+  }
+
+  .cell:active:not(.taken) { transform: scale(0.97); }
+
+  .cell.taken { cursor: default; }
+
+  .cell .mark {
+    display: inline-block;
+    animation: popIn 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+  }
+
+  @keyframes popIn {
+    0%   { transform: scale(0) rotate(-20deg); opacity: 0; }
+    100% { transform: scale(1) rotate(0deg); opacity: 1; }
+  }
+
+  .cell.x .mark { color: var(--accent-x); text-shadow: 0 0 20px rgba(255, 107, 107, 0.3); }
+  .cell.o .mark { color: var(--accent-o); text-shadow: 0 0 20px rgba(78, 205, 196, 0.3); }
+
+  .cell.win {
+    animation: winPulse 0.8s ease infinite alternate;
+    border-color: rgba(255, 107, 107, 0.3);
+  }
+
+  @keyframes winPulse {
+    from { box-shadow: 0 0 0 0 rgba(255, 107, 107, 0); }
+    to   { box-shadow: 0 0 24px 2px rgba(255, 107, 107, 0.15); }
+  }
+
+  .cell.draw-cell {
+    animation: drawFade 0.5s ease forwards;
+  }
+
+  @keyframes drawFade {
+    to { opacity: 0.45; }
+  }
+
+  /* Board disabled while AI thinks */
+  #board.thinking .cell:not(.taken) {
+    cursor: wait;
+  }
+
+  /* Buttons row */
+  .btn-row {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+
+  .btn {
+    padding: 10px 24px;
+    font-size: 0.85rem;
+    font-weight: 700;
+    border: 2px solid;
+    background: transparent;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+    letter-spacing: 0.5px;
+  }
+
+  .btn:active { transform: scale(0.96); }
+
+  .btn-restart {
+    border-color: var(--accent-x);
+    color: var(--accent-x);
+  }
+  .btn-restart:hover {
+    background: rgba(255, 107, 107, 0.1);
+    box-shadow: 0 0 16px rgba(255, 107, 107, 0.1);
+  }
+
+  .btn-reset {
+    border-color: var(--text-muted);
+    color: var(--text-muted);
+    font-size: 0.75rem;
+    padding: 8px 16px;
+  }
+  .btn-reset:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-primary);
+    border-color: var(--text-primary);
+  }
+
+  /* Turn indicator dots */
+  .turn-indicator {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+
+  .turn-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    transition: all 0.3s ease;
+    opacity: 0.2;
+  }
+
+  .turn-dot.x-dot { background: var(--accent-x); }
+  .turn-dot.o-dot { background: var(--accent-o); }
+  .turn-dot.active { opacity: 1; transform: scale(1.3); box-shadow: 0 0 8px currentColor; }
+  .turn-dot.x-dot.active { box-shadow: 0 0 8px var(--accent-x); }
+  .turn-dot.o-dot.active { box-shadow: 0 0 8px var(--accent-o); }
+
+  /* Confetti canvas */
+  #confetti {
+    position: fixed;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    pointer-events: none;
+    z-index: 100;
+  }
+
+  /* Responsive tweaks */
+  @media (max-width: 420px) {
+    body { gap: 14px; padding: 16px 0; }
+    .scoreboard { gap: 16px; }
+    .mode-btn { padding: 7px 12px; font-size: 0.72rem; }
+    .btn { padding: 9px 18px; }
+  }
+
+  /* Reduced motion */
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <h1>Tic Tac Toe</h1>
+</div>
+
+<div class="mode-selector">
+  <button class="mode-btn active" data-mode="pvp">2 Players</button>
+  <button class="mode-btn" data-mode="ai">vs Computer</button>
+</div>
+
+<div class="difficulty-selector" id="diffSelector">
+  <button class="diff-btn active" data-diff="easy">Easy</button>
+  <button class="diff-btn" data-diff="medium">Medium</button>
+  <button class="diff-btn" data-diff="hard">Hard</button>
+</div>
+
+<div class="scoreboard">
+  <div class="score-item">
+    <div class="score-label x-label">X</div>
+    <div class="score-value" id="scoreX">0</div>
+  </div>
+  <div class="score-divider"></div>
+  <div class="score-item">
+    <div class="score-label draw-label">Draw</div>
+    <div class="score-value" id="scoreDraw">0</div>
+  </div>
+  <div class="score-divider"></div>
+  <div class="score-item">
+    <div class="score-label o-label">O</div>
+    <div class="score-value" id="scoreO">0</div>
+  </div>
+</div>
+
+<div class="turn-indicator">
+  <div class="turn-dot x-dot active" id="dotX"></div>
+  <div id="status">X's turn</div>
+  <div class="turn-dot o-dot" id="dotO"></div>
+</div>
+
+<div id="board" style="position:relative;"></div>
+
+<div class="btn-row">
+  <button class="btn btn-restart" id="restart">New Round</button>
+  <button class="btn btn-reset" id="resetScore">Reset Score</button>
+</div>
+
+<canvas id="confetti"></canvas>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const board = $('board');
+  const statusEl = $('status');
+  const restartBtn = $('restart');
+  const resetScoreBtn = $('resetScore');
+  const scoreXEl = $('scoreX');
+  const scoreOEl = $('scoreO');
+  const scoreDrawEl = $('scoreDraw');
+  const dotX = $('dotX');
+  const dotO = $('dotO');
+  const diffSelector = $('diffSelector');
+  const confettiCanvas = $('confetti');
+  const ctx = confettiCanvas.getContext('2d');
+
+  const WINS = [
+    [0,1,2],[3,4,5],[6,7,8],
+    [0,3,6],[1,4,7],[2,5,8],
+    [0,4,8],[2,4,6]
+  ];
+
+  let cells, state, turn, over;
+  let mode = 'pvp';
+  let difficulty = 'easy';
+  let scores = { X: 0, O: 0, draw: 0 };
+  let aiThinking = false;
+
+  // --- Mode & Difficulty buttons ---
+  document.querySelectorAll('.mode-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.mode-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      mode = btn.dataset.mode;
+      diffSelector.classList.toggle('visible', mode === 'ai');
+      init();
+    });
+  });
+
+  document.querySelectorAll('.diff-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('.diff-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      difficulty = btn.dataset.diff;
+      init();
+    });
+  });
+
+  // --- Score management ---
+  function updateScoreDisplay() {
+    scoreXEl.textContent = scores.X;
+    scoreOEl.textContent = scores.O;
+    scoreDrawEl.textContent = scores.draw;
+  }
+
+  function bumpScore(el) {
+    el.classList.add('bump');
+    setTimeout(() => el.classList.remove('bump'), 300);
+  }
+
+  resetScoreBtn.addEventListener('click', () => {
+    scores = { X: 0, O: 0, draw: 0 };
+    updateScoreDisplay();
+    init();
+  });
+
+  // --- Board init ---
+  function init() {
+    board.innerHTML = '';
+    board.classList.remove('thinking');
+    state = Array(9).fill('');
+    turn = 'X';
+    over = false;
+    aiThinking = false;
+    setStatus("X's turn", 'x');
+    cells = [];
+    for (let i = 0; i < 9; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'cell';
+      btn.setAttribute('aria-label', `Cell ${Math.floor(i/3)+1}-${(i%3)+1}`);
+      btn.addEventListener('click', () => handleClick(i));
+      board.appendChild(btn);
+      cells.push(btn);
+    }
+  }
+
+  function setStatus(text, which) {
+    statusEl.textContent = text;
+    statusEl.className = which ? `status-${which}` : '';
+    dotX.classList.toggle('active', which === 'x' || !which);
+    dotO.classList.toggle('active', which === 'o');
+    if (!which || which === 'draw') {
+      dotX.classList.remove('active');
+      dotO.classList.remove('active');
+    }
+  }
+
+  // --- Game logic ---
+  function handleClick(i) {
+    if (over || state[i] || aiThinking) return;
+    makeMove(i);
+    if (!over && mode === 'ai' && turn === 'O') {
+      aiThinking = true;
+      board.classList.add('thinking');
+      setTimeout(() => {
+        const aiMove = getAiMove();
+        if (aiMove !== -1) makeMove(aiMove);
+        aiThinking = false;
+        board.classList.remove('thinking');
+      }, 350 + Math.random() * 200);
+    }
+  }
+
+  function makeMove(i) {
+    state[i] = turn;
+    const span = document.createElement('span');
+    span.className = 'mark';
+    span.textContent = turn;
+    cells[i].appendChild(span);
+    cells[i].classList.add('taken', turn.toLowerCase());
+
+    const winLine = WINS.find(w => w.every(j => state[j] === turn));
+    if (winLine) {
+      over = true;
+      const winner = turn;
+      scores[winner]++;
+      updateScoreDisplay();
+      bumpScore(winner === 'X' ? scoreXEl : scoreOEl);
+      setStatus(`${winner} wins!`, winner.toLowerCase());
+      winLine.forEach(j => cells[j].classList.add('win'));
+      drawStrikeLine(winLine);
+      launchConfetti();
+      return;
+    }
+    if (state.every(Boolean)) {
+      over = true;
+      scores.draw++;
+      updateScoreDisplay();
+      bumpScore(scoreDrawEl);
+      setStatus("It's a draw!", 'draw');
+      cells.forEach(c => c.classList.add('draw-cell'));
+      return;
+    }
+    turn = turn === 'X' ? 'O' : 'X';
+    const name = mode === 'ai' && turn === 'O' ? 'Computer' : turn;
+    setStatus(`${name}'s turn`, turn.toLowerCase());
+  }
+
+  // --- Strike-through line ---
+  function drawStrikeLine(winLine) {
+    const boardRect = board.getBoundingClientRect();
+    const c0 = cells[winLine[0]].getBoundingClientRect();
+    const c2 = cells[winLine[2]].getBoundingClientRect();
+
+    const x1 = c0.left + c0.width / 2 - boardRect.left;
+    const y1 = c0.top + c0.height / 2 - boardRect.top;
+    const x2 = c2.left + c2.width / 2 - boardRect.left;
+    const y2 = c2.top + c2.height / 2 - boardRect.top;
+
+    const length = Math.hypot(x2 - x1, y2 - y1);
+    const angle = Math.atan2(y2 - y1, x2 - x1);
+
+    const line = document.createElement('div');
+    line.className = 'strike-line';
+    line.style.width = `${length + 20}px`;
+    line.style.height = '4px';
+    line.style.left = `${x1 - 10}px`;
+    line.style.top = `${y1 - 2}px`;
+    line.style.transform = `rotate(${angle}rad)`;
+    board.appendChild(line);
+
+    requestAnimationFrame(() => line.classList.add('animate'));
+  }
+
+  // --- AI ---
+  function getAiMove() {
+    const empty = state.map((v, i) => v === '' ? i : -1).filter(i => i !== -1);
+    if (empty.length === 0) return -1;
+
+    if (difficulty === 'hard') return minimax(state, 'O', 0).index;
+    if (difficulty === 'medium') return Math.random() < 0.6 ? minimax(state, 'O', 0).index : randomMove(empty);
+    return Math.random() < 0.15 ? minimax(state, 'O', 0).index : randomMove(empty);
+  }
+
+  function randomMove(empty) {
+    return empty[Math.floor(Math.random() * empty.length)];
+  }
+
+  function minimax(s, player, depth) {
+    const opponent = player === 'X' ? 'O' : 'X';
+    const empty = s.map((v, i) => v === '' ? i : -1).filter(i => i !== -1);
+
+    const winForO = WINS.some(w => w.every(j => s[j] === 'O'));
+    const winForX = WINS.some(w => w.every(j => s[j] === 'X'));
+    if (winForO) return { score: 10 - depth };
+    if (winForX) return { score: depth - 10 };
+    if (empty.length === 0) return { score: 0 };
+
+    const moves = empty.map(i => {
+      const next = [...s];
+      next[i] = player;
+      const result = minimax(next, opponent, depth + 1);
+      return { index: i, score: result.score };
+    });
+
+    if (player === 'O') {
+      const best = moves.reduce((a, b) => a.score >= b.score ? a : b);
+      return best;
+    } else {
+      const best = moves.reduce((a, b) => a.score <= b.score ? a : b);
+      return best;
+    }
+  }
+
+  // --- Confetti ---
+  function launchConfetti() {
+    confettiCanvas.width = window.innerWidth;
+    confettiCanvas.height = window.innerHeight;
+
+    const colors = ['#ff6b6b', '#4ecdc4', '#ffe66d', '#a78bfa', '#f472b6', '#34d399'];
+    const particles = [];
+    for (let i = 0; i < 80; i++) {
+      particles.push({
+        x: confettiCanvas.width / 2 + (Math.random() - 0.5) * 200,
+        y: confettiCanvas.height / 2,
+        vx: (Math.random() - 0.5) * 14,
+        vy: -(Math.random() * 12 + 4),
+        color: colors[Math.floor(Math.random() * colors.length)],
+        size: Math.random() * 6 + 3,
+        rotation: Math.random() * 360,
+        rotationSpeed: (Math.random() - 0.5) * 12,
+        gravity: 0.25 + Math.random() * 0.1,
+        opacity: 1,
+      });
+    }
+
+    let frame = 0;
+    function animate() {
+      ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+      let alive = false;
+      for (const p of particles) {
+        p.x += p.vx;
+        p.vy += p.gravity;
+        p.y += p.vy;
+        p.rotation += p.rotationSpeed;
+        p.vx *= 0.99;
+        if (frame > 40) p.opacity -= 0.02;
+        if (p.opacity <= 0) continue;
+        alive = true;
+        ctx.save();
+        ctx.translate(p.x, p.y);
+        ctx.rotate((p.rotation * Math.PI) / 180);
+        ctx.globalAlpha = Math.max(0, p.opacity);
+        ctx.fillStyle = p.color;
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.6);
+        ctx.restore();
+      }
+      frame++;
+      if (alive) requestAnimationFrame(animate);
+      else ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+    }
+    requestAnimationFrame(animate);
+  }
+
+  // --- Keyboard support ---
+  document.addEventListener('keydown', e => {
+    const key = parseInt(e.key);
+    if (key >= 1 && key <= 9) {
+      // Numpad layout: 7=top-left, 8=top-center... 1=bottom-left
+      const map = [6, 7, 8, 3, 4, 5, 0, 1, 2];
+      handleClick(map[key - 1]);
+    }
+    if (e.key === 'r' || e.key === 'R') init();
+  });
+
+  // --- Init ---
+  restartBtn.addEventListener('click', init);
+  init();
+})();
+</script>
+</body>
+</html>
